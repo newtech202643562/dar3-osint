@@ -31,6 +31,7 @@
       <a href="#bulk" data-view="bulk">فحص بالجملة</a>
       <a href="#phish" data-view="phish">فاحص التصيّد</a>
       <a href="#url" data-view="url">محلل الروابط</a>
+      <a href="#spoof" data-view="spoof">قابلية الانتحال</a>
       <p class="nav-h">الملفات والوسائط</p>
       <a href="#files" data-view="files">تحليل الملفات</a>
       <a href="#media" data-view="media">كشف التزييف</a>
@@ -197,6 +198,25 @@
           </div>
         </div>
         <div id="url-result" class="stack" aria-live="polite"></div>
+      </section>
+
+
+      <!-- =========================================================== SPOOF -->
+      <section class="view" id="view-spoof" data-view="spoof" hidden>
+        <div class="view-head">
+          <h1>فاحص قابلية الانتحال</h1>
+          <p class="lead">هل يستطيع أي شخص إرسال بريد يظهر كأنه من نطاقك؟ الأداة تقرأ سياسات DNS العامة (SPF وDKIM وDMARC) وتقول ما سيحدث عمليًا للرسالة المنتحلة، وما الخطوة التالية بالترتيب.</p>
+        </div>
+        <div class="card">
+          <label class="lbl" for="spoof-input">النطاق</label>
+          <input class="inp ltr" id="spoof-input" dir="ltr" placeholder="example.com" autocomplete="off" spellcheck="false">
+          <div class="row gap wrap mt">
+            <button class="btn primary lg" id="spoof-go" type="button">افحص قابلية الانتحال</button>
+            <button class="btn ghost lg" id="spoof-clear" type="button">مسح</button>
+          </div>
+          <p class="hint mt-s">الأداة تقييم سياسات، مش إرسال بريد فعلي، ومفيش أي محاولة انتحال. كل الاستعلامات DNS عامة من متصفحك.</p>
+        </div>
+        <div id="spoof-result" class="stack mt" aria-live="polite"></div>
       </section>
 
       <!-- =========================================================== FILES -->

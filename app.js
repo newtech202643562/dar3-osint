@@ -315,7 +315,11 @@ function reverseName(ip) {
 }
 
 /* -------------------------------------------------------- email auth facts */
+function unquoteTxt(list) {
+  return (list || []).map((t) => String(t).replace(/^"+|"+$/g, '').trim()).filter(Boolean);
+}
 function parseSPF(txts) {
+  txts = unquoteTxt(txts);
   const spf = txts.find((t) => /^v=spf1/i.test(t.trim()));
   if (!spf) return { found: false };
   const mechs = spf.trim().split(/\s+/).slice(1);
@@ -324,6 +328,7 @@ function parseSPF(txts) {
   return { found: true, raw: spf, all, qual, includes: mechs.filter((m) => /^include:/i.test(m)).map((m) => m.slice(8)), strict: all.startsWith('-') };
 }
 function parseDMARC(txts) {
+  txts = unquoteTxt(txts);
   const d = txts.find((t) => /^v=DMARC1/i.test(t.trim()));
   if (!d) return { found: false };
   const p = (d.match(/\bp=([a-z]+)/i) || [])[1] || '';
@@ -855,6 +860,15 @@ function renderDomainSections(box, d) {
     ? d.dkim.map((k) => badge(k.selector, 'ok')).join(' ')
     : `<p class="sec-empty">${badge('لا DKIM ظاهر', 'warn')} جُرّبت المحددات الشائعة فقط؛ قد يستخدم النطاق محددًا آخر.</p>`;
   box.appendChild(htmlToEl(secBlock('حماية البريد (SPF · DKIM · DMARC)', spfLine + '<hr class="divider">' + dmarcLine + '<hr class="divider">' + dkimLine)));
+
+  // spoofability (from the same data, no extra requests)
+  try {
+    const sp = spoofFromData({ spf: d.spf, dmarc: d.dmarc, dkim: d.dkim, dns: d.dns });
+    const wrap = htmlToEl('<div></div>');
+    renderSpoof(d.target, sp, wrap);
+    if (wrap.firstElementChild) box.appendChild(wrap.firstElementChild);
+    if (wrap.children.length) { while (wrap.firstChild) box.appendChild(wrap.firstChild); }
+  } catch (e) {}
 
   // certificates
   let crtBody;
@@ -3259,3 +3273,116 @@ function clusterTexts(texts) {
   });
   $('#sim-clear').addEventListener('click', () => { $('#sim-in').value = ''; $('#sim-result').innerHTML = ''; });
 })();
+
+/* ==================================================== SPOOFABILITY CHECK */
+VIEWS.push('spoof');
+VIEW_TITLES.spoof = 'قابلية الانتحال';
+
+function detectESP(mx) {
+  const j = (mx || []).join(' ').toLowerCase();
+  if (!j) return { name: 'لا يوجد سجل MX', note: 'النطاق لا يستقبل بريدًا أصلًا.' };
+  const map = [
+    ['google', 'Google Workspace / Gmail'], ['googlemail', 'Google Workspace / Gmail'], ['gmail-smtp-in', 'Google'],
+    ['outlook', 'Microsoft 365 / Outlook'], ['protection.outlook', 'Microsoft 365'], ['hotmail', 'Microsoft'],
+    ['hostinger', 'Hostinger'], ['zoho', 'Zoho Mail'], ['yandex', 'Yandex Mail'], ['mail.ru', 'Mail.ru'],
+    ['proton', 'Proton Mail'], ['icloud', 'iCloud Mail'], ['secureserver', 'GoDaddy'], ['amazonaws', 'Amazon SES'],
+    ['mimecast', 'Mimecast'], ['barracuda', 'Barracuda'], ['proofpoint', 'Proofpoint'], ['pphosted', 'Proofpoint'],
+    ['messagelabs', 'Symantec'], ['trendmicro', 'Trend Micro'], ['spamtitan', 'SpamTitan'], ['hornetsecurity', 'Hornetsecurity'],
+    ['mailgun', 'Mailgun'], ['sendgrid', 'SendGrid'], ['mailchimp', 'Mailchimp'], ['titan', 'Titan (Hostinger)']
+  ];
+  const hit = map.find(([frag]) => j.includes(frag));
+  return hit ? { name: hit[1], note: '' } : { name: 'مزود غير معروف', note: 'السجلات لا تطابق مزودًا شائعًا.' };
+}
+function spoofFromData(d) {
+  const spf = d.spf || { found: false };
+  const dmarc = d.dmarc || { found: false };
+  const dkim = d.dkim || [];
+  const mx = (d.dns && d.dns.mx) || d.mx || [];
+  const esp = detectESP(mx);
+  const s = [];
+  const add = (w, label, detail) => s.push({ w, label, detail });
+  if (!spf.found) add(35, 'لا يوجد SPF', 'أي خادم على الإنترنت يستطيع إرسال بريد باسم النطاق، ولا شيء يمنعه.');
+  else if (/^\+?all$/i.test(spf.all || '')) add(40, 'SPF يسمح للجميع (+all)', 'السجل يصرّح لكل خادم في العالم بالإرسال باسم النطاق.');
+  else if (/^\?all$/i.test(spf.all || '')) add(22, 'SPF محايد (?all)', 'لا يحكم بالرفض ولا بالسماح، فتترك القرار للمستقبل.');
+  else if (/^~all$/i.test(spf.all || '')) add(15, 'SPF ضعيف (~all)', 'الرسالة المنتحلة تُوسم كـsoftfail فقط، وكثير من المزودات تقبلها.');
+  if (!dmarc.found) add(35, 'لا يوجد DMARC', 'لا توجد سياسة تخبر المستقبل بما يفعل بالرسائل التي تفشل في SPF وDKIM.');
+  else if (/^none$/i.test(dmarc.p || '')) add(28, 'DMARC بلا تنفيذ (p=none)', 'السياسة تراقب فقط ولا ترفض ولا تحجر.');
+  else if (/^quarantine$/i.test(dmarc.p || '')) add(12, 'DMARC يحجر (p=quarantine)', 'الرسالة المنتحلة تذهب للسبام عادةً، وقد تمر في بعض المسارات.');
+  if (dmarc.found && dmarc.pct && Number(dmarc.pct) < 100) add(5, 'DMARC جزئي', `pct=${dmarc.pct} يعني أن السياسة تُطبق على جزء من الرسائل فقط.`);
+  if (dmarc.found && !dmarc.rua) add(3, 'لا تقارير DMARC', 'بدون rua لن تعرف من يحاول انتحال نطاقك.');
+  if (!dkim.length) add(15, 'لا DKIM ظاهر', 'جُرّبت المحددات الشائعة فقط؛ غياب DKIM يجعل DMARC يعتمد على SPF وحده.');
+  s.sort((a, b) => b.w - a.w);
+  const score = Math.min(100, s.reduce((n, x) => n + x.w, 0));
+  const verdict = score >= 60 ? 'قابل للانتحال بسهولة' : score >= 25 ? 'ممكن يعدي جزئيًا' : 'محمي إلى حد كبير';
+  const delivery = score >= 60
+    ? 'رسالة منتحلة من هذا النطاق تصل إلى صندوق الوارد في أغلب المزودات، لأن لا شيء يرفضها.'
+    : score >= 25
+      ? 'رسالة منتحلة غالبًا تنتهي في السبام، وقد تصل للوارد في المزودات المتسامحة أو عبر مسار ينجح فيه SPF.'
+      : 'رسالة منتحلة تُرفض أو تُحجر في معظم المزودات، لأن DMARC يطلب الرفض وSPF صارم.';
+  const actions = [];
+  if (!spf.found || !/-all$/i.test(spf.all || '')) actions.push('اضبط SPF على مزود بريدك الفعلي فقط، واختمه بـ -all بدل ~all أو ?all.');
+  if (!dmarc.found) actions.push('أضف سجل DMARC على _dmarc بالنطاق: v=DMARC1; p=quarantine; rua=mailto:dmarc@نطاقك; ثم ارفعه إلى p=reject بعد أسبوعين من المراقبة.');
+  else if (!/^reject$/i.test(dmarc.p || '')) actions.push('ارفع سياسة DMARC تدريجيًا من none إلى quarantine ثم reject، وراقب تقارير rua قبل كل خطوة.');
+  if (!dkim.length) actions.push('فعّل DKIM من لوحة مزود البريد وحدّد المحدد (selector) الذي يستخدمه، ثم تحقق بظهور p= في السجل.');
+  actions.push('أضف MTA-STS وTLS-RPT لو مزودك يدعمهما، لتشترط TLS في التسليم.');
+  actions.push('راقب تقارير DMARC أسبوعيًا؛ هي التي تكشف محاولات الانتحال باسمك.');
+  return { score, verdict, delivery, signals: s, actions, esp, spf, dmarc, dkim, mx };
+}
+async function runSpoof() {
+  if (!ensureConsent()) return;
+  const raw = $('#spoof-input').value.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0];
+  const box = $('#spoof-result');
+  if (!raw || !raw.includes('.')) { toast('اكتب نطاقًا صحيحًا'); return; }
+  box.innerHTML = '<div class="card"><span class="loading">جارٍ قراءة سجلات البريد...</span></div>';
+  $('#spoof-go').disabled = true;
+  try {
+    const [mx, txt, dmarcTxt] = await Promise.all([dnsQuery(raw, 'MX'), dnsQuery(raw, 'TXT'), dnsQuery('_dmarc.' + raw, 'TXT')]);
+    const sels = ['default', 'google', 'selector1', 'selector2', 'k1', 'mail', 's1', 'dkim'];
+    const dk = await Promise.all(sels.map((x) => dnsQuery(x + '._domainkey.' + raw, 'TXT', 6000)));
+    const dkim = sels.map((x, i) => ({ selector: x, found: !!(dk[i].ok && (dk[i].answers || []).some((t) => /v=DKIM1|p=/.test(t))) })).filter((x) => x.found);
+    const res = spoofFromData({ spf: parseSPF(txt.ok ? txt.answers : []), dmarc: parseDMARC(dmarcTxt.ok ? dmarcTxt.answers : []), dkim, dns: { mx: mx.ok ? mx.answers : [] } });
+    renderSpoof(raw, res, box);
+    logCase({ type: 'spoof', target: raw, score: res.score, extra: { verdict: res.verdict } });
+  } catch (e) {
+    box.innerHTML = '<div class="card"><p class="err">تعذّر الفحص: ' + esc(e.message) + '</p></div>';
+  } finally { $('#spoof-go').disabled = false; }
+}
+function renderSpoof(domain, r, host) {
+  const cls = riskClass(r.score);
+  host = host || $('#spoof-result');
+  host.innerHTML = '';
+  host.appendChild(htmlToEl(`<div class="card">
+    <div class="score-head">${ringHTML(r.score, cls, 'قابلية الانتحال')}
+      <div class="score-copy"><h2>${esc(domain)}</h2>
+        <p class="verdict ${cls}">${esc(r.verdict)}</p>
+        <p class="hint">${esc(r.delivery)}</p>
+        <p class="hint">مزود البريد: ${esc(r.esp.name)}${r.esp.note ? ' — ' + esc(r.esp.note) : ''} · الدرجة الأعلى تعني انتحالًا أسهل.</p>
+      </div></div>
+    <div class="disclaimer mt"><b>تنبيه:</b> الأداة تقييم سياسات، مش إرسال بريد فعلي، ومفيش أي محاولة انتحال. جرّب الاختبار الحقيقي على نطاقك فقط.</div>
+  </div>`));
+  host.appendChild(htmlToEl(secBlock('لماذا هذه النتيجة', r.signals.length ? r.signals.map((s) => `<div class="ind"><div class="ind-w">+${s.w}</div><div class="ind-b"><b>${esc(s.label)}</b><p>${esc(s.detail)}</p></div></div>`).join('') : '<p class="sec-empty">سياسات النطاق صارمة: SPF ينتهي بـ -all وDMARC يطلب الرفض.</p>')));
+  host.appendChild(htmlToEl(secBlock('السياسات كما هي الآن', kv([
+    ['SPF', r.spf.found ? `${badge(r.spf.strict ? 'صارم' : 'غير صارم', r.spf.strict ? 'ok' : 'warn')} <span class="mono ltr" style="display:block;margin-top:6px">${esc(r.spf.raw)}</span>` : badge('غير موجود', 'bad')],
+    ['DMARC', r.dmarc.found ? `${badge('p=' + (r.dmarc.p || '—'), r.dmarc.enforcing ? 'ok' : 'warn')} <span class="mono ltr" style="display:block;margin-top:6px">${esc(r.dmarc.raw)}</span>` : badge('غير موجود', 'bad')],
+    ['pct / sp', r.dmarc.found ? `${esc(r.dmarc.pct || '100')} / ${esc(r.dmarc.sp || '—')}` : '—'],
+    ['rua', r.dmarc.found && r.dmarc.rua ? esc(r.dmarc.rua) : 'لا يوجد'],
+    ['DKIM', r.dkim.length ? r.dkim.map((k) => badge(k.selector, 'ok')).join(' ') : badge('لا محدد ظاهر', 'warn')],
+    ['MX', r.mx.length ? r.mx.map((m) => `<span class="mono">${esc(m)}</span>`).join('<br>') : 'لا يوجد']
+  ]), { badge: extTag('Cloudflare DoH') })));
+  host.appendChild(htmlToEl(secBlock('الخطوات بالترتيب', `<ol class="actions">${r.actions.map((a) => `<li>${esc(a)}</li>`).join('')}</ol>`)));
+  host.appendChild(htmlToEl(secBlock('كيف تتأكد بنفسك', `<ol class="actions">
+      <li>أنشئ صندوقًا خارجيًا (Gmail أو Outlook) وأرسل منه رسالة إلى بريد على نطاقك.</li>
+      <li>افتح ترويسات الرسالة المستقبلة واقرأ Authentication-Results: يجب أن ترى spf=pass وdkim=pass وdmarc=pass.</li>
+      <li>اختبر مسار الانتحال بأداة إرسال تجريبية على نطاقك فقط، ثم اقرأ النتيجة في الترويسات لا في صندوق الوارد.</li>
+      <li>لو ظهر spf=fail مع dmarc=pass فالسياسة تعمل؛ ولو ظهر dmarc=fail فراجع SPF وDKIM أولًا.</li>
+    </ol><p class="hint mt-s">لا تجرّب أي اختبار انتحال على نطاق لا تملكه.</p>`)));
+  host.appendChild(actionsBar(`درع — قابلية انتحال ${domain}: ${r.score}/100 (${r.verdict}). ${r.signals.map((s) => s.label).join('، ') || 'لا إشارات'}. مزود البريد: ${r.esp.name}.`));
+}
+(function initSpoof() {
+  const b = $('#spoof-go'); if (!b) return;
+  b.addEventListener('click', runSpoof);
+  $('#spoof-clear').addEventListener('click', () => { $('#spoof-input').value = ''; $('#spoof-result').innerHTML = ''; });
+})();
+
+/* late-registered views need one more route pass */
+try { renderRoute(); } catch (e) {}
