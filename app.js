@@ -1552,7 +1552,7 @@ function buildReport() {
     <div class="rep-head">
       <div>
         <h2>ورقة نتائج — درع</h2>
-        <p class="rep-meta">Egyptian Technologists · Dar3 OSINT · ${esc(date)}</p>
+        <p class="rep-meta">درع · ${esc(date)}</p>
       </div>
       <div style="text-align:left">
         <div class="mono" style="font-size:30px;font-weight:700;line-height:1.1">${overall == null ? '—' : overall}<span style="font-size:13px;color:var(--muted)"> /100</span></div>
@@ -1572,7 +1572,7 @@ function buildReport() {
     ${code ? `<div style="margin-top:18px;border:1px dashed var(--line2);border-radius:8px;padding:10px 12px">
       <div class="tiny" style="margin-bottom:4px">رمز النتيجة للمدرب (يُنسخ ويُرسل، بلا أسماء):</div>
       <div class="mono ltr" style="font-size:12px;word-break:break-all">${esc(code)}</div></div>` : ''}
-    <div class="sig-line"><span>أداة تعليمية للفحص الدفاعي — Egyptian Technologists</span><span>${esc(fmtDateTime(nowISO()))}</span></div>`;
+    <div class="sig-line"><span>أداة تعليمية للفحص الدفاعي — درع</span><span>${esc(fmtDateTime(nowISO()))}</span></div>`;
   $('#report-sheet').innerHTML = sheet;
   store.set('lastReport', { overall, p, y, date, code });
   renderHistory();
@@ -2511,7 +2511,7 @@ async function runIOCs() {
       name: r.value, indicator_types: [r.verdict === 'خطير' ? 'malicious-activity' : r.verdict === 'مشبوه' ? 'anomalous-activity' : 'benign'],
       pattern: r.type === 'ip' ? `[ipv4-addr:value = '${r.value}']` : r.type === 'domain' ? `[domain-name:value = '${r.value}']` : r.type === 'url' ? `[url:value = '${r.value}']` : r.kind === 'SHA-256' ? `[file:hashes.'SHA-256' = '${r.value}']` : `[artifact:payload_bin = '${r.value}']`,
       pattern_type: 'stix', valid_from: nowISO(),
-      x_dar3: { verdict: r.verdict, score: r.score, note: r.note, source: 'Dar3 OSINT (public sources)' }
+      x_dar3: { verdict: r.verdict, score: r.score, note: r.note, source: 'Dar3' }
     }))
   };
   const dl = htmlToEl(`<div class="row gap wrap no-print"><button class="btn ghost sm" type="button">صدّر STIX-like JSON</button><button class="btn ghost sm" type="button">صدّر CSV</button></div>`);
@@ -3135,11 +3135,11 @@ function renderCases() {
   if (!list.length) { body.innerHTML = '<div class="card"><p class="sec-empty">لا سجلات بعد. أي فحص تقوم به يُضاف هنا تلقائيًا مع بصمته.</p></div>'; return; }
   const rows = list.map((c) => `<tr><td class="mono">${esc(c.id)}</td><td>${esc(fmtDateTime(c.ts))}</td><td>${esc(CASE_LABEL[c.type] || c.type)}</td><td class="mono" style="word-break:break-all">${esc(c.target)}</td><td class="num">${c.score == null ? '—' : c.score}</td><td class="mono" style="font-size:11px">${esc((c.hash || '').slice(0, 16))}…</td></tr>`).join('');
   body.innerHTML = `<div class="sheet">
-    <div class="rep-head"><div><h2>ملف القضية — درع</h2><p class="rep-meta">Egyptian Technologists · Dar3 OSINT · ${esc(fmtDate(nowISO()))}</p></div>
+    <div class="rep-head"><div><h2>ملف القضية — درع</h2><p class="rep-meta">درع · ${esc(fmtDate(nowISO()))}</p></div>
       <div style="text-align:left"><div class="mono" style="font-size:22px;font-weight:700">${list.length}</div><div class="tiny">سجلًا</div></div></div>
     <p class="hint">الموافقة المسجلة: ${consentStamp() ? esc(fmtDateTime(consentStamp())) : 'غير مسجلة'} · كل بصمة SHA-256 محسوبة محليًا من نتيجة الفحص لحظة إنشائها.</p>
     <div class="tbl-wrap" style="border:0"><table class="tbl" style="min-width:660px"><thead><tr><th>المعرّف</th><th>الوقت</th><th>النوع</th><th>الهدف</th><th>الدرجة</th><th>البصمة</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <div class="sig-line"><span>أداة تعليمية للفحص الدفاعي — Egyptian Technologists</span><span>${esc(fmtDateTime(nowISO()))}</span></div>
+    <div class="sig-line"><span>أداة تعليمية للفحص الدفاعي — درع</span><span>${esc(fmtDateTime(nowISO()))}</span></div>
   </div>`;
 }
 (function initCase() {
@@ -3627,7 +3627,7 @@ const WIZARDS = {
           return `<p class="wiz-step">الخطوة 5 من 5</p>
           <div class="sheet" style="max-width:100%">
             <h2>تقرير حملة تدريبية</h2>
-            <p class="rep-meta">Egyptian Technologists · Dar3 OSINT · ${esc(fmtDate(nowISO()))}</p>
+            <p class="rep-meta">درع · ${esc(fmtDate(nowISO()))}</p>
             <div class="sheet-scores">
               <div class="sheet-score"><div class="t">نسبة الضغط</div><div class="n">${rate}%</div><div class="t">${rate <= 10 ? 'وعي جيد' : rate <= 30 ? 'يحتاج تدريبًا' : 'خطر مرتفع'}</div></div>
               <div class="sheet-score"><div class="t">نسبة التبليغ</div><div class="n">${rep}%</div><div class="t">${rep >= 40 ? 'سلوك صحيح' : 'شجّع التبليغ'}</div></div>
@@ -3636,7 +3636,7 @@ const WIZARDS = {
               <tr><td>مرسَل</td><td>${c.sent}</td></tr><tr><td>ضغط الرابط</td><td>${c.clicked}</td></tr><tr><td>أبلغ</td><td>${c.reported}</td></tr>
             </tbody></table>
             <p class="hint mt">القالب: ${esc((TRAIN_TEMPLATES.find((x) => x.id === c.tpl) || {}).name || '—')} · الشركة: ${esc(c.company || '—')}</p>
-            <div class="sig-line"><span>أداة تعليمية للفحص الدفاعي — Egyptian Technologists</span><span>${esc(fmtDateTime(nowISO()))}</span></div>
+            <div class="sig-line"><span>أداة تعليمية للفحص الدفاعي — درع</span><span>${esc(fmtDateTime(nowISO()))}</span></div>
           </div>
           <div class="disclaimer mt"><b>أخلاقيات:</b> الحملة على متدربين بموافقة، بلا جمع كلمات مرور، وصفحة الهبوط تعليمية فقط. النتائج للتعلّم لا للعقاب.</div>`;
         } }
@@ -3721,11 +3721,11 @@ function renderHome() {
   const tasks = $('#home-tasks');
   if (!tasks) return;
   const cards = [
-    ['domain', 'فحص دومين', 'التسجيل، DNS، SPF وDKIM وDMARC، الشهادات، والأرشيف.'],
-    ['site', 'فحص موقع', 'مفاتيح مكشوفة، مسارات متروكة، خرائط مصدر، وإعداد Firebase.'],
-    ['phish', 'حلّل رسالة تصيّد', '16 قاعدة معلنة ودرجة خطر وتوصية عملية.'],
-    ['spoof', 'فحص قابلية الانتحال', 'هل يمكن انتحال بريد نطاقك، وما الخطوة التالية.'],
-    ['training', 'حملة تدريبية', 'قالب رسالة، صفحة هبوط، وسكربت إرسال لجهازك.']
+    ['domain', 'فحص دومين', 'تسجيل النطاق وسجلاته وحماية بريده.'],
+    ['site', 'فحص موقع', 'مفاتيح مكشوفة ومسارات متروكة.'],
+    ['phish', 'حلّل رسالة تصيّد', 'درجة خطر وتوصية عملية.'],
+    ['spoof', 'فحص قابلية الانتحال', 'هل يمكن انتحال بريد نطاقك؟'],
+    ['training', 'حملة تدريبية', 'قالب رسالة وسكربت إرسال.']
   ];
   tasks.innerHTML = cards.map(([id, t, d]) => `<a class="task" href="#task" data-open="${id}">
       <span class="task-n">${WIZARDS[id].icon}</span><b>${esc(t)}</b><span>${esc(d)}</span>
@@ -3848,4 +3848,83 @@ function readinessCard(d) {
   };
   // spoof section heading is already owner-oriented
   try { renderHome(); renderRoute(); } catch (e) {}
+})();
+
+/* ================================================== COST OF MISSING SECURITY */
+(function initCost() {
+  const go = $('#c-go'); if (!go) return;
+  const calc = () => {
+    const emp = Math.max(1, Number($('#c-emp').value || 20));
+    const rate = Math.max(1, Number($('#c-rate').value || 80));
+    const hours = Math.max(1, Number($('#c-hours').value || 6));
+    const prob = Math.min(100, Math.max(1, Number($('#c-prob').value || 35))) / 100;
+    const resp = Math.max(0, Number($('#c-resp').value || 0));
+    const downtime = emp * hours * rate;
+    const annualDowntime = Math.round(downtime * prob);
+    const annualResp = Math.round(resp * prob);
+    const churn = Math.round(annualDowntime * 0.15);
+    const total = annualDowntime + annualResp + churn;
+    const fmt = (n) => n.toLocaleString('ar-EG-u-nu-latn') + ' ج.م';
+    $('#c-out').innerHTML = `<div class="score-head">
+        <div class="score-copy"><h3 style="font-size:15px;margin:0 0 4px">الخسارة السنوية المتوقعة</h3>
+          <p class="verdict warn" style="font-size:26px;margin:0">${fmt(total)}</p>
+          <p class="hint">تعطل: ${fmt(annualDowntime)} · استجابة: ${fmt(annualResp)} · فقدان عملاء تقديري (15%): ${fmt(churn)}</p>
+          <p class="hint">لو إجراء وقائي بكلفة أقل من ${fmt(Math.round(total * 0.5))} يقلل الاحتمال إلى النصف، فهو مربح بمقاييس هذا التقدير.</p>
+        </div></div>
+      <p class="tiny mt-s">النموذج افتراضي: ساعات التعطل × أجر الساعة × احتمال الحادث، مضافًا إليها الاستجابة وفقدان عملاء تقديري. ليس تنبؤًا، بل ترتيب حجم يساعد في المقارنة.</p>`;
+  };
+  go.addEventListener('click', calc);
+  calc();
+})();
+
+/* ================================================ NAV DRAWER + PWA INSTALL */
+(function initShell() {
+  const side = document.querySelector('.side');
+  const btn = $('#menu-btn');
+  const scrim = $('#scrim');
+  const close = () => {
+    if (!side) return;
+    side.classList.remove('open');
+    if (scrim) scrim.hidden = true;
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  };
+  if (btn && side) {
+    btn.addEventListener('click', () => {
+      const open = side.classList.toggle('open');
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (scrim) scrim.hidden = !open;
+    });
+  }
+  if (scrim) scrim.addEventListener('click', close);
+  $$('#nav a').forEach((a) => a.addEventListener('click', () => { if (window.innerWidth < 980) close(); }));
+
+  // open the group that holds the active view
+  const syncGroups = () => {
+    const active = document.querySelector('#nav a[aria-current="page"]');
+    $$('.grp').forEach((g) => {
+      const has = g.querySelector('a[aria-current="page"]');
+      if (has && !g.open) g.open = true;
+      if (!has && g.querySelector('a') && g !== active?.closest('.grp') && g.open && !g.dataset.userOpen) g.open = false;
+    });
+    if (active && active.closest('.grp')) active.closest('.grp').open = true;
+  };
+  $$('.grp > summary').forEach((s) => s.addEventListener('click', () => { s.parentElement.dataset.userOpen = '1'; }));
+  const origRoute = renderRoute;
+  renderRoute = function () { origRoute(); try { syncGroups(); } catch (e) {} };
+
+  // install prompt
+  let deferred = null;
+  const ib = $('#install-btn');
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault(); deferred = e;
+    if (ib) { ib.hidden = false; }
+  });
+  if (ib) ib.addEventListener('click', async () => {
+    if (!deferred) { toast('التثبيت متاح من قائمة المتصفح: إضافة إلى الشاشة الرئيسية'); return; }
+    deferred.prompt();
+    const { outcome } = await deferred.userChoice;
+    deferred = null; ib.hidden = true;
+    toast(outcome === 'accepted' ? 'تم تثبيت درع' : 'لم يتم التثبيت');
+  });
+  window.addEventListener('appinstalled', () => { if (ib) ib.hidden = true; });
 })();

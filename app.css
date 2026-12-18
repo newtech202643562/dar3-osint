@@ -480,3 +480,47 @@ details.raw pre{margin:8px 0 0; padding:10px; background:var(--card2); border:1p
 .wiz-step{font-size:12.5px; color:var(--faint); margin:0 0 4px}
 .wiz-actions{display:flex; gap:8px; flex-wrap:wrap; margin-top:18px}
 @media (max-width:560px){.wiz-actions .btn{flex:1 1 auto}}
+
+/* ------------------------------------------------------- nav groups / PWA */
+.grp{border:0; margin:0}
+.grp > summary{
+  list-style:none; cursor:pointer; padding:9px 10px; border-radius:var(--r-sm);
+  font-size:12.5px; font-weight:700; letter-spacing:.02em; color:var(--faint);
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+}
+.grp > summary::-webkit-details-marker{display:none}
+.grp > summary::after{content:"+"; font-weight:700; color:var(--muted); font-size:15px; line-height:1}
+.grp[open] > summary::after{content:"–"}
+.grp > summary:hover{background:var(--card2); color:var(--ink2)}
+.grp > a{display:block; padding:7px 10px 7px 22px; border-radius:var(--r-sm); color:var(--ink2); font-size:14px; border:1px solid transparent}
+.grp > a:hover{background:var(--card2); text-decoration:none; color:var(--ink)}
+.grp > a[aria-current="page"]{background:var(--teal-soft); border-color:color-mix(in srgb,var(--teal) 26%, transparent); color:var(--teal-d); font-weight:700}
+
+.menu-btn{
+  display:none; width:42px; height:42px; border:1px solid var(--line2); background:var(--card);
+  border-radius:10px; padding:0; align-items:center; justify-content:center; flex-direction:column; gap:4px;
+}
+.menu-btn span{display:block; width:18px; height:2px; background:var(--ink2); border-radius:2px}
+.scrim{position:fixed; inset:0; background:#0f274066; z-index:39; backdrop-filter:blur(1px)}
+.tabs{display:none}
+
+@media (max-width:979px){
+  .menu-btn{display:flex}
+  .side{
+    display:flex; flex-direction:column; position:fixed; top:0; bottom:0; right:0; left:auto;
+    width:270px; max-width:84vw; z-index:40; background:var(--card); border-left:1px solid var(--line);
+    padding:16px 12px; overflow-y:auto; transform:translateX(100%); transition:transform .22s ease;
+    height:100%;
+  }
+  .side.open{transform:translateX(0); box-shadow:-12px 0 30px -20px #0f274099}
+  .side-foot{margin-top:18px; border-top:1px solid var(--line); padding-top:12px}
+  .tasks{gap:12px}
+  .task{padding:16px}
+  .main-in{padding:18px 16px 40px}
+  .view-head{margin-bottom:16px}
+  .lead{font-size:14.5px}
+}
+@media (min-width:980px){
+  .side{transform:none !important}
+  .scrim{display:none !important}
+}

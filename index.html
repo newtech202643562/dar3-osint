@@ -3,9 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Egyptian Technologists — Dar3 OSINT</title>
+<title>درع — أدوات حماية رقمية</title>
 <meta name="description" content="درع: فاحص تصيّد بالقواعد، فحص شامل للدومين والبريد والـIP والروابط والصور والملفات، مؤشر نظافة رقمية، ولوحة تدريب. كل التحليل داخل متصفحك بلا سيرفر.">
 <meta name="theme-color" content="#0f2740">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="درع">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3l10 4v9c0 6.5-4.2 11.2-10 13-5.8-1.8-10-6.5-10-13V7z' fill='%230f2740'/%3E%3Cpath d='M16 8l6 2.4v5.8c0 4-2.5 6.9-6 8.1-3.5-1.2-6-4.1-6-8.1v-5.8z' fill='%2312b5a5'/%3E%3C/svg%3E">
 <link rel="preload" href="ar400.woff2" as="font" type="font/woff2" crossorigin>
@@ -15,6 +21,7 @@
 <body>
 <a class="skip" href="#main">تخطَّ إلى المحتوى</a>
 
+<div class="scrim" id="scrim" hidden></div>
 <div class="shell">
   <aside class="side" aria-label="التنقل">
     <div class="brand">
@@ -22,36 +29,49 @@
         <path d="M16 2.5l11 4.4v9.4c0 7.2-4.6 12.3-11 14.2-6.4-1.9-11-7-11-14.2V6.9z" fill="none" stroke="currentColor" stroke-width="1.7"/>
         <path d="M16 9l5.6 2.2v5.1c0 3.7-2.3 6.4-5.6 7.6-3.3-1.2-5.6-3.9-5.6-7.6v-5.1z" fill="currentColor" opacity=".92"/>
       </svg>
-      <span class="brand-txt"><b>Egyptian Technologists</b><i>DAR3 OSINT</i></span>
+      <span class="brand-txt"><b>درع</b><i>DAR3</i></span>
     </div>
 
     <nav class="nav" id="nav">
-      <a href="#home" data-view="home">الرئيسية</a>
-      <p class="nav-h">الفحص</p>
-      <a href="#scan" data-view="scan">فحص شامل</a>
-      <a href="#bulk" data-view="bulk">فحص بالجملة</a>
-      <a href="#phish" data-view="phish">فاحص التصيّد</a>
-      <a href="#url" data-view="url">محلل الروابط</a>
-      <a href="#spoof" data-view="spoof">قابلية الانتحال</a>
-      <p class="nav-h">الملفات والوسائط</p>
-      <a href="#files" data-view="files">تحليل الملفات</a>
-      <a href="#media" data-view="media">كشف التزييف</a>
-      <a href="#qr" data-view="qr">رمز QR</a>
-      <a href="#site" data-view="site">فحص المواقع</a>
-      <p class="nav-h">التقييم</p>
-      <a href="#hygiene" data-view="hygiene">النظافة الرقمية</a>
-      <a href="#pass" data-view="pass">كلمات المرور</a>
-      <a href="#report" data-view="report">تقرير المتدرب</a>
-      <a href="#coach" data-view="coach">لوحة المدرب</a>
-      <p class="nav-h">المراقبة والتحقق</p>
-      <a href="#watch" data-view="watch">المراقبة</a>
-      <a href="#osint" data-view="osint">أدوات التحقق</a>
-      <a href="#iocs" data-view="iocs">مؤشرات الاختراق</a>
-      <a href="#case" data-view="case">ملف القضية</a>
-      <p class="nav-h">المحتوى</p>
-      <a href="#aware" data-view="aware">رسائل التوعية</a>
-      <p class="nav-h">عن الأداة</p>
-      <a href="#about" data-view="about">كيف تعمل الأداة</a>
+      <details class="grp" open>
+        <summary>فحص</summary>
+        <a href="#scan" data-view="scan">فحص شامل</a>
+        <a href="#bulk" data-view="bulk">فحص بالجملة</a>
+        <a href="#site" data-view="site">فحص المواقع</a>
+        <a href="#spoof" data-view="spoof">قابلية الانتحال</a>
+        <a href="#url" data-view="url">محلل الروابط</a>
+      </details>
+      <details class="grp">
+        <summary>التصيّد</summary>
+        <a href="#phish" data-view="phish">فاحص التصيّد</a>
+        <a href="#home" data-view="home">تحليل رسالة (مسار)</a>
+        <a href="#task" data-view="task">حملة تدريبية</a>
+      </details>
+      <details class="grp">
+        <summary>الملفات والصور</summary>
+        <a href="#files" data-view="files">تحليل الملفات</a>
+        <a href="#media" data-view="media">كشف التزييف</a>
+        <a href="#qr" data-view="qr">رمز QR</a>
+      </details>
+      <details class="grp">
+        <summary>الأشخاص والبيانات</summary>
+        <a href="#pass" data-view="pass">كلمات المرور</a>
+        <a href="#hygiene" data-view="hygiene">النظافة الرقمية</a>
+        <a href="#osint" data-view="osint">أدوات التحقق</a>
+      </details>
+      <details class="grp">
+        <summary>التدريب</summary>
+        <a href="#report" data-view="report">تقرير المتدرب</a>
+        <a href="#coach" data-view="coach">لوحة المدرب</a>
+        <a href="#aware" data-view="aware">رسائل التوعية</a>
+      </details>
+      <details class="grp">
+        <summary>المراقبة والتقارير</summary>
+        <a href="#watch" data-view="watch">المراقبة</a>
+        <a href="#iocs" data-view="iocs">مؤشرات الاختراق</a>
+        <a href="#case" data-view="case">ملف القضية</a>
+        <a href="#about" data-view="about">كيف تعمل الأداة</a>
+      </details>
     </nav>
 
     <div class="side-foot">
@@ -63,11 +83,17 @@
   <div class="main">
     <header class="topbar">
       <div class="topbar-in">
-        <a class="top-brand" href="#scan">
+        <button class="menu-btn" id="menu-btn" type="button" aria-label="القائمة" aria-expanded="false">
+          <span></span><span></span><span></span>
+        </button>
+        <a class="top-brand" href="#home">
           <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M16 2.5l11 4.4v9.4c0 7.2-4.6 12.3-11 14.2-6.4-1.9-11-7-11-14.2V6.9z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 9l5.6 2.2v5.1c0 3.7-2.3 6.4-5.6 7.6-3.3-1.2-5.6-3.9-5.6-7.6v-5.1z" fill="currentColor"/></svg>
-          <span class="tb-txt"><b>Egyptian Technologists</b><i>DAR3 OSINT</i></span>
+          <span class="tb-txt"><b>درع</b><i>DAR3</i></span>
         </a>
-        <button class="btn ghost sm" id="theme-btn-m" type="button">الوضع الليلي</button>
+        <div class="row gap">
+          <button class="btn ghost sm" id="install-btn" type="button" hidden>ثبّت التطبيق</button>
+          <button class="btn ghost sm" id="theme-btn-m" type="button">الوضع الليلي</button>
+        </div>
       </div>
       <div class="tabs" id="tabs" aria-label="الأقسام"></div>
     </header>
@@ -83,6 +109,21 @@
         </div>
         <div id="home-resume"></div>
         <div class="tasks" id="home-tasks"></div>
+
+        <div class="card mt">
+          <h2>حاسبة تكلفة الأمان الناقص</h2>
+          <p class="hint">تقدير تقريبي لخسارة سنة واحدة لو وقع حادث أمني. الأرقام افتراضية وقابلة للتعديل؛ الفكرة أن تعرف ترتيب الحجم قبل أن تقرر الميزانية.</p>
+          <div class="grid2 mt-s">
+            <div><label class="lbl" for="c-emp">عدد الموظفين</label><input class="inp" id="c-emp" type="number" min="1" value="20"></div>
+            <div><label class="lbl" for="c-rate">متوسط أجر الساعة (ج.م)</label><input class="inp" id="c-rate" type="number" min="1" value="80"></div>
+            <div><label class="lbl" for="c-hours">ساعات تعطل لكل حادث</label><input class="inp" id="c-hours" type="number" min="1" value="6"></div>
+            <div><label class="lbl" for="c-prob">احتمال حادث في السنة (%)</label><input class="inp" id="c-prob" type="number" min="1" max="100" value="35"></div>
+            <div><label class="lbl" for="c-resp">تكلفة استجابة واستشارة (ج.م)</label><input class="inp" id="c-resp" type="number" min="0" value="5000"></div>
+          </div>
+          <div class="row gap wrap mt"><button class="btn primary" id="c-go" type="button">احسب</button></div>
+          <div id="c-out" class="mt"></div>
+        </div>
+
         <div class="grid2 mt">
           <div class="card"><h2>ملف القضية</h2><p class="hint">سجل كل الفحوصات مع بصمة SHA-256 وتصدير PDF.</p><div id="home-case-mini" class="mt-s"></div><a class="btn ghost sm mt" href="#case">افتح ملف القضية</a></div>
           <div class="card"><h2>اختصارات</h2>
@@ -687,8 +728,8 @@
     </main>
 
     <footer class="foot">
-      <p>أداة تعليمية للفحص الدفاعي — Egyptian Technologists · 2026</p>
-      <p class="tiny">درع · Dar3 OSINT — بلا سيرفر، بلا حساب، بلا تتبع. <a href="#about">كيف تعمل الأداة</a> · <a href="https://github.com/newtech202643562/dar3-osint" rel="noopener">الكود على GitHub</a></p>
+      <p>أداة تعليمية للفحص الدفاعي — 2026</p>
+      <p class="tiny">درع — بلا سيرفر، بلا حساب، بلا تتبع. <a href="#about">كيف تعمل الأداة</a> · <a href="https://github.com/newtech202643562/dar3-osint" rel="noopener">الكود على GitHub</a></p>
     </footer>
   </div>
 </div>
