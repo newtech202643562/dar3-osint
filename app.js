@@ -3658,7 +3658,12 @@ function openWizard(id, resume) {
 function renderWizard() {
   const def = WIZARDS[WIZ.id];
   const root = $('#task-root');
-  if (!def || !root) return;
+  if (!root) return;
+  if (!def) {
+    root.innerHTML = `<div class="view-head"><h1>مهمة</h1><p class="lead">لم تُفتح مهمة بعد. ابدأ من الرئيسية.</p></div>
+      <div class="card"><a class="btn primary" href="#home">الرئيسية</a></div>`;
+    return;
+  }
   const st = def.steps[WIZ.step];
   root.innerHTML = `<div class="view-head"><h1>${esc(def.title)}</h1><p class="lead">${esc(def.sub)}</p></div>
     <div class="wiz-bar">${def.steps.map((s, i) => `<span class="wiz-dot ${i < WIZ.step ? 'done' : i === WIZ.step ? 'on' : ''}">${i + 1}</span>${i < def.steps.length - 1 ? '<i></i>' : ''}`).join('')}</div>
@@ -3752,7 +3757,16 @@ function renderHome() {
   }
 }
 ON_SHOW.home = renderHome;
-(function initWiz() { try { renderHome(); } catch (e) {} })();
+ON_SHOW.task = () => renderWizard();
+(function initWiz() {
+  try { renderHome(); } catch (e) {}
+  $$('#nav a[data-wizard]').forEach((a) => a.addEventListener('click', (e) => {
+    e.preventDefault();
+    openWizard(a.dataset.wizard);
+    const side = document.querySelector('.side');
+    if (side && window.innerWidth < 980) { side.classList.remove('open'); const sc = $('#scrim'); if (sc) sc.hidden = true; }
+  }));
+})();
 
 /* ============================================== OWNER-FACING READINESS */
 function readinessScore(d) {
