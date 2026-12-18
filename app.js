@@ -1123,6 +1123,7 @@ async function callLLM(key, prompt) {
 }
 
 /* ========================================================== PHISH ENGINE */
+let PHISH_TARGET = '#phish-result';
 const PHISH_RULES = [
   {
     id: 'typo', title: 'نطاق مشابه لنطاق معروف', weight: 26,
@@ -1313,8 +1314,9 @@ function phishRecommendation(score) {
 }
 
 function renderPhish(res) {
+  window.__phish = res;
   logCase({ type: 'phish', target: res.domains[0] || 'نص رسالة', score: res.score, extra: { hits: res.hits.map((h) => h.title) } });
-  const box = $('#phish-result');
+  const box = $(PHISH_TARGET);
   box.innerHTML = '';
   const cls = riskClass(res.score);
   const v = phishVerdict(res.score);
@@ -2881,6 +2883,7 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 else boot();
 
 /* ========================================================= AI-SITE AUDIT */
+let SITE_TARGET = '#site-result';
 VIEWS.push('site');
 VIEW_TITLES.site = 'فحص المواقع';
 
@@ -3056,8 +3059,9 @@ async function auditSite() {
   } finally { $('#site-go').disabled = false; }
 }
 function renderSiteAudit(r) {
+  window.__siteAudit = r;
   logCase({ type: 'site', target: r.domain, score: r.score, extra: { findings: r.findings.map((f) => f.title) } });
-  const box = $('#site-result');
+  const box = $(SITE_TARGET);
   box.innerHTML = '';
   const cls = riskClass(r.score);
   box.appendChild(htmlToEl(`<div class="card">
@@ -3386,3 +3390,462 @@ function renderSpoof(domain, r, host) {
 
 /* late-registered views need one more route pass */
 try { renderRoute(); } catch (e) {}
+
+/* ================================================================ WIZARDS */
+VIEWS.unshift('home');
+VIEWS.push('task');
+VIEW_TITLES.home = 'الرئيسية';
+VIEW_TITLES.task = 'مهمة';
+
+const TRAIN_TEMPLATES = [
+  {
+    id: 'account', name: 'تعليق حساب',
+    subject: 'تنبيه: سيتم تعليق حسابك خلال 24 ساعة',
+    body: 'مرحبًا {{الاسم}}،\n\nلاحظنا نشاطًا غير معتاد على حسابك في {{الشركة}}. لتفادي تعليق الحساب، أكّد بياناتك خلال 24 ساعة من خلال الرابط أدناه.\n\nإدارة الحماية',
+    cta: 'تأكيد الحساب الآن'
+  },
+  {
+    id: 'invoice', name: 'فاتورة مستحقة',
+    subject: 'فاتورة رقم 4821 مستحقة الدفع',
+    body: 'عزيزي {{الاسم}}،\n\nالفاتورة رقم 4821 بمبلغ 3,450 ج.م مستحقة اليوم. لو تم السداد بالفعل تجاهل الرسالة، وإلا استخدم الرابط لمراجعة التفاصيل.\n\nقسم الحسابات — {{الشركة}}',
+    cta: 'مراجعة الفاتورة'
+  },
+  {
+    id: 'password', name: 'تحديث كلمة مرور',
+    subject: 'مطلوب: تحديث كلمة المرور',
+    body: 'مرحبًا {{الاسم}}،\n\nوفقًا لسياسة {{الشركة}} الأمنية، يجب تحديث كلمة المرور كل 90 يومًا. انتهت صلاحية كلمة المرور الحالية، ويمكنك تحديثها من الرابط.\n\nفريق تقنية المعلومات',
+    cta: 'تحديث كلمة المرور'
+  },
+  {
+    id: 'reward', name: 'عرض مكافأة',
+    subject: 'مكافأة أداء {{الاسم}} جاهزة للاستلام',
+    body: 'مبروك {{الاسم}}،\n\nتم ترشيحك لمكافأة أداء هذا الربع من {{الشركة}}. لاستلام المكافأة، أكّد بياناتك خلال 48 ساعة.\n\nإدارة الموارد البشرية',
+    cta: 'استلام المكافأة'
+  },
+  {
+    id: 'doc', name: 'مشاركة مستند',
+    subject: '{{الاسم}}، تمت مشاركة مستند معك',
+    body: 'مرحبًا {{الاسم}}،\n\nشاركك أحد الزملاء في {{الشركة}} مستندًا بعنوان «خطة الربع القادم». افتح المستند لمراجعته والموافقة عليه.\n\nمساحة العمل المشتركة',
+    cta: 'فتح المستند'
+  }
+];
+const PY_SCRIPT = (subject, cta) => `#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+درع — سكربت حملة تدريبية (Phishing Simulation)
+للاستخدام في ورش تدريب على أصولك ومتدربيك بموافقة صريحة فقط.
+
+قواعد أساسية:
+1) الـ From يكون نطاقك أنت (مثال: training@your-domain.com) — لا تحاول انتحال نطاق آخر.
+2) الاسم الظاهر (Display Name) هو المتغيّر المسموح: {{الاسم}} أو {{الشركة}}.
+3) لا تجمع كلمات مرور ولا أي بيانات من المتدرب. صفحة الهبوط تعليمية فقط.
+4) أبلغ المتدربين قبل الحملة أن هناك اختبارًا قادمًا، وبعدها اعرض النتائج للتعلّم لا للعقاب.
+"""
+import csv, smtplib, ssl, time, sys
+from email.message import EmailMessage
+from email.utils import formataddr
+
+SMTP_HOST = "smtp.your-domain.com"
+SMTP_PORT = 587
+SMTP_USER = "training@your-domain.com"
+SMTP_PASS = "ضع-كلمة-المرور-هنا"
+FROM_NAME = "{{الشركة}} — إدارة الحماية"
+FROM_ADDR = "training@your-domain.com"
+LANDING_URL = "https://newtech202643562.github.io/dar3-osint/training-landing.html"
+SUBJECT = ${JSON.stringify(subject)}
+CSV_PATH = "targets.csv"   # الأعمدة: email,name
+DELAY_SECONDS = 3
+
+BODY = """مرحبًا {{الاسم}},
+
+""" + ${JSON.stringify(cta)} + """ من هنا:
+""" + LANDING_URL + """
+
+لو لم تكن تتوقع هذه الرسالة، فهذا اختبار توعية وليس هجومًا حقيقيًا.
+"""
+
+def main():
+    ctx = ssl.create_default_context()
+    with smtplib.SMTP(SMTP_HOST, SMTP_PORT) as server:
+        server.starttls(context=ctx)
+        server.login(SMTP_USER, SMTP_PASS)
+        with open(CSV_PATH, newline="", encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                name = (row.get("name") or "").strip() or "زميلنا"
+                to = (row.get("email") or "").strip()
+                if not to:
+                    continue
+                msg = EmailMessage()
+                msg["Subject"] = SUBJECT
+                msg["From"] = formataddr((FROM_NAME, FROM_ADDR))
+                msg["To"] = to
+                msg.set_content(BODY.replace("{{الاسم}}", name))
+                try:
+                    server.send_message(msg)
+                    print("sent:", to)
+                except Exception as e:
+                    print("failed:", to, e, file=sys.stderr)
+                time.sleep(DELAY_SECONDS)
+
+if __name__ == "__main__":
+    main()
+`;
+
+const WIZARDS = {
+  domain: {
+    title: 'فحص دومين', caseType: 'scan', icon: '01',
+    sub: 'تسجيل النطاق، السجلات، حماية البريد، الشهادات، والأرشيف في تقرير واحد.',
+    steps: [
+      { t: 'النطاق', render: (c) => `<p class="wiz-step">الخطوة 1 من 4</p>
+          <label class="lbl" for="wz-domain">النطاق</label>
+          <input class="inp ltr" id="wz-domain" dir="ltr" placeholder="example.com" value="${esc(c.domain || '')}" autocomplete="off">
+          <p class="hint mt-s">اكتب النطاق فقط بلا https أو مسار.</p>`,
+        validate: (c) => { c.domain = ($('#wz-domain').value || '').trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0]; return /^[a-z0-9.-]+\.[a-z]{2,}$/.test(c.domain) ? '' : 'اكتب نطاقًا صحيحًا'; } },
+      { t: 'الفحص', action: async (c) => { if (!ensureConsent()) throw new Error('تحتاج الموافقة على الفحص'); c.res = await scanDomain(c.domain); }, render: () => '<p class="loading">جارٍ جمع البيانات من المصادر العامة...</p>' },
+      { t: 'الملخص', render: (c) => execCard(c.res) + (c.res.kind === 'domain' ? readinessCard(c.res) : '') + `<div class="mt">${secBlock('أهم الإشارات', (c.res.score.signals.length ? c.res.score.signals.slice(0, 5).map((x) => `<div class="ind"><div class="ind-w">+${x.w}</div><div class="ind-b"><b>${esc(x.label)}</b><p>${esc(x.detail)}</p></div></div>`).join('') : '<p class="sec-empty">لا إشارات سلبية.</p>'))}</div>` },
+      { t: 'التفاصيل والحفظ', render: (c) => `<div id="wz-detail"></div>`, after: (c) => { const d = $('#wz-detail'); if (d && c.res) renderDomainSections(d, c.res); } }
+    ]
+  },
+  site: {
+    title: 'فحص موقع', caseType: 'site', icon: '02',
+    sub: 'مفاتيح مكشوفة في الواجهة، مسارات حساسة، خرائط مصدر، وإعداد Firebase وSupabase.',
+    steps: [
+      { t: 'النطاق والموافقة', render: (c) => `<p class="wiz-step">الخطوة 1 من 4</p>
+          <label class="lbl" for="wz-site">النطاق</label>
+          <input class="inp ltr" id="wz-site" dir="ltr" placeholder="example.com" value="${esc(c.domain || '')}" autocomplete="off">
+          <label class="chk mt"><input type="checkbox" id="wz-consent"> أؤكد أنني أملك هذا الموقع أو لدي تصريح بفحصه</label>
+          <p class="hint mt-s">فحص قراءة عامة فقط عبر وسيط CORS، بلا محاولة دخول أو كتابة.</p>`,
+        validate: (c) => {
+          c.domain = ($('#wz-site').value || '').trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0];
+          if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(c.domain)) return 'اكتب نطاقًا صحيحًا';
+          if (!$('#wz-consent').checked) return 'أكّد أنك تملك الموقع أو لديك تصريح';
+          return '';
+        } },
+      { t: 'الفحص', action: async (c) => {
+          if (!ensureConsent()) throw new Error('تحتاج الموافقة على الفحص');
+          $('#site-input').value = c.domain; $('#site-consent').checked = true;
+          SITE_TARGET = '#wz-site-out';
+          await auditSite();
+          SITE_TARGET = '#site-result';
+          c.res = window.__siteAudit;
+          if (!c.res) throw new Error('تعذّر سحب الصفحة');
+        }, render: () => '<div id="wz-site-out"><p class="loading">جارٍ سحب الصفحة وفحص المسارات...</p></div>' },
+      { t: 'النتائج', render: (c) => `<div id="wz-site-view"></div>`, after: (c) => { const d = $('#wz-site-view'); if (d && c.res) renderSiteAudit(c.res); } },
+      { t: 'الحفظ', render: (c) => `<p class="hint">النتيجة محفوظة في ملف القضية. تقدر تصدّرها PDF من الزر تحت.</p>` }
+    ]
+  },
+  phish: {
+    title: 'تحليل رسالة تصيّد', caseType: 'phish', icon: '03',
+    sub: '16 قاعدة معلنة تفحص النص محليًا وتعطي درجة وتوصية عملية.',
+    steps: [
+      { t: 'النص', render: (c) => `<p class="wiz-step">الخطوة 1 من 4</p>
+          <label class="lbl" for="wz-phish">الصق الرسالة أو اللينك</label>
+          <textarea class="ta" id="wz-phish" rows="8" placeholder="من: ...&#10;الموضوع: ...&#10;&#10;نص الرسالة...">${esc(c.text || '')}</textarea>`,
+        validate: (c) => { c.text = ($('#wz-phish').value || '').trim(); return c.text.length > 15 ? '' : 'الصق نصًا أطول'; } },
+      { t: 'التحليل', action: async (c) => { c.res = analyzePhishing(c.text); }, render: () => '<p class="loading">جارٍ التحليل بالقواعد...</p>' },
+      { t: 'النتيجة', render: (c) => `<div id="wz-phish-view"></div>`, after: (c) => { const d = $('#wz-phish-view'); if (d && c.res) { PHISH_TARGET = '#wz-phish-view'; renderPhish(c.res); PHISH_TARGET = '#phish-result'; } } },
+      { t: 'الحفظ', render: () => '<p class="hint">النتيجة في ملف القضية. التوصية العملية ظاهرة في الخطوة السابقة.</p>' }
+    ]
+  },
+  spoof: {
+    title: 'فحص قابلية الانتحال', caseType: 'spoof', icon: '04',
+    sub: 'هل يستطيع أحد إرسال بريد يظهر كأنه من نطاقك؟',
+    steps: [
+      { t: 'النطاق', render: (c) => `<p class="wiz-step">الخطوة 1 من 3</p>
+          <label class="lbl" for="wz-spoof">النطاق</label>
+          <input class="inp ltr" id="wz-spoof" dir="ltr" placeholder="example.com" value="${esc(c.domain || '')}" autocomplete="off">`,
+        validate: (c) => { c.domain = ($('#wz-spoof').value || '').trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0]; return /^[a-z0-9.-]+\.[a-z]{2,}$/.test(c.domain) ? '' : 'اكتب نطاقًا صحيحًا'; } },
+      { t: 'القراءة', action: async (c) => {
+          if (!ensureConsent()) throw new Error('تحتاج الموافقة على الفحص');
+          const [mx, txt, dm] = await Promise.all([dnsQuery(c.domain, 'MX'), dnsQuery(c.domain, 'TXT'), dnsQuery('_dmarc.' + c.domain, 'TXT')]);
+          const sels = ['default', 'google', 'selector1', 'selector2', 'k1', 'mail', 's1', 'dkim'];
+          const dk = await Promise.all(sels.map((x) => dnsQuery(x + '_domainkey.' + c.domain, 'TXT', 6000).catch(() => ({ ok: false }))));
+          const dkim = sels.map((x, i) => ({ selector: x, found: !!(dk[i] && dk[i].ok && (dk[i].answers || []).some((t) => /v=DKIM1|p=/.test(t))) })).filter((x) => x.found);
+          c.res = spoofFromData({ spf: parseSPF(txt.ok ? txt.answers : []), dmarc: parseDMARC(dm.ok ? dm.answers : []), dkim, dns: { mx: mx.ok ? mx.answers : [] } });
+        }, render: () => '<p class="loading">جارٍ قراءة SPF وDMARC وDKIM...</p>' },
+      { t: 'النتيجة والحفظ', render: (c) => `<div id="wz-spoof-view"></div>`, after: (c) => { const d = $('#wz-spoof-view'); if (d && c.res) renderSpoof(c.domain, c.res, d); } }
+    ]
+  },
+  training: {
+    title: 'حملة تدريبية', caseType: 'training', icon: '05',
+    sub: 'قالب رسالة تدريبية، صفحة هبوط تعليمية، وسكربت إرسال تشغّله من جهازك.',
+    steps: [
+      { t: 'القالب', render: (c) => `<p class="wiz-step">الخطوة 1 من 5</p>
+          <div class="stack-sm">${TRAIN_TEMPLATES.map((t) => `<label class="opt${c.tpl === t.id ? ' sel' : ''}" style="align-items:flex-start"><input type="radio" name="wz-tpl" value="${t.id}" ${c.tpl === t.id ? 'checked' : ''}><span><b>${esc(t.name)}</b><br><span class="hint">${esc(t.subject)}</span></span></label>`).join('')}</div>`,
+        validate: (c) => { const r = document.querySelector('input[name="wz-tpl"]:checked'); if (!r) return 'اختر قالبًا'; c.tpl = r.value; return ''; } },
+      { t: 'المتغيرات', render: (c) => {
+          const t = TRAIN_TEMPLATES.find((x) => x.id === c.tpl) || TRAIN_TEMPLATES[0];
+          return `<p class="wiz-step">الخطوة 2 من 5</p>
+          <div class="grid2"><div><label class="lbl" for="wz-company">اسم الشركة ({{الشركة}})</label><input class="inp" id="wz-company" value="${esc(c.company || 'شركتك')}"></div>
+          <div><label class="lbl" for="wz-name">اسم تجريبي ({{الاسم}})</label><input class="inp" id="wz-name" value="${esc(c.name || 'أحمد')}"></div></div>
+          <hr class="divider">
+          <p class="lbl">المعاينة</p>
+          <div class="sheet" style="max-width:100%;padding:16px">
+            <p class="tiny">الموضوع</p><p style="font-weight:700;margin:0 0 10px">${esc(t.subject.replace(/\{\{الاسم\}\}/g, c.name || 'أحمد').replace(/\{\{الشركة\}\}/g, c.company || 'شركتك'))}</p>
+            <p class="tiny">من</p><p style="margin:0 0 10px">${esc((c.company || 'شركتك'))} — إدارة الحماية &lt;training@نطاقك&gt;</p>
+            <div style="white-space:pre-wrap;font-size:14px">${esc(t.body.replace(/\{\{الاسم\}\}/g, c.name || 'أحمد').replace(/\{\{الشركة\}\}/g, c.company || 'شركتك'))}</div>
+            <p class="mt"><span class="btn sm" style="pointer-events:none">${esc(t.cta)}</span></p>
+          </div>`;
+        },
+        validate: (c) => { c.company = ($('#wz-company').value || '').trim() || 'شركتك'; c.name = ($('#wz-name').value || '').trim() || 'أحمد'; return ''; } },
+      { t: 'السكربت', render: (c) => {
+          const t = TRAIN_TEMPLATES.find((x) => x.id === c.tpl) || TRAIN_TEMPLATES[0];
+          c.script = PY_SCRIPT(t.subject.replace(/\{\{الاسم\}\}/g, c.name || 'أحمد').replace(/\{\{الشركة\}\}/g, c.company || 'شركتك'), t.cta);
+          return `<p class="wiz-step">الخطوة 3 من 5</p>
+          <p class="hint">نزّل السكربت وملف CSV، وضع بريد نطاقك في الإعدادات، ثم شغّله من جهازك. الاسم الظاهر هو المتغيّر، أما عنوان المرسل فيبقى نطاقك أنت.</p>
+          <div class="row gap wrap">
+            <button class="btn ghost sm" type="button" id="wz-dl-py">نزّل السكربت (Python)</button>
+            <button class="btn ghost sm" type="button" id="wz-dl-csv">نزّل نموذج CSV</button>
+            <button class="btn ghost sm" type="button" id="wz-copy-py">انسخ السكربت</button>
+            <a class="btn ghost sm" href="training-landing.html" target="_blank" rel="noopener">صفحة الهبوط التعليمية</a>
+          </div>
+          <textarea class="ta mono mt" rows="12" id="wz-script" dir="ltr" style="text-align:left;font-size:11.5px">${esc(c.script)}</textarea>`;
+        },
+        after: () => {
+          const dl = (name, text, type) => download(name, text, type);
+          const py = () => $('#wz-script').value;
+          $('#wz-dl-py').onclick = () => dl('dar3-simulation.py', py(), 'text/x-python;charset=utf-8');
+          $('#wz-dl-csv').onclick = () => dl('targets.csv', '\ufeffemail,name\nahmed@example.com,أحمد\nsara@example.com,سارة\n', 'text/csv;charset=utf-8');
+          $('#wz-copy-py').onclick = () => copyText(py());
+        } },
+      { t: 'النتائج', render: (c) => `<p class="wiz-step">الخطوة 4 من 5</p>
+          <p class="hint">سجّل ما حدث بعد الحملة. لا تُدخل أسماء أفراد، أرقامًا كافية فقط.</p>
+          <div class="grid2">
+            <div><label class="lbl" for="wz-sent">عدد المرسَل</label><input class="inp" id="wz-sent" type="number" min="0" value="${c.sent || 20}"></div>
+            <div><label class="lbl" for="wz-click">عدد من ضغط</label><input class="inp" id="wz-click" type="number" min="0" value="${c.clicked || 4}"></div>
+            <div><label class="lbl" for="wz-report">عدد من أبلغ</label><input class="inp" id="wz-report" type="number" min="0" value="${c.reported || 2}"></div>
+          </div>`,
+        validate: (c) => {
+          c.sent = Number($('#wz-sent').value || 0); c.clicked = Number($('#wz-click').value || 0); c.reported = Number($('#wz-report').value || 0);
+          if (!c.sent) return 'أدخل عدد المرسَل';
+          if (c.clicked > c.sent) return 'عدد من ضغط أكبر من المرسَل';
+          return '';
+        } },
+      { t: 'التقرير', render: (c) => {
+          const rate = Math.round((c.clicked / (c.sent || 1)) * 100);
+          const rep = Math.round((c.reported / (c.sent || 1)) * 100);
+          return `<p class="wiz-step">الخطوة 5 من 5</p>
+          <div class="sheet" style="max-width:100%">
+            <h2>تقرير حملة تدريبية</h2>
+            <p class="rep-meta">Egyptian Technologists · Dar3 OSINT · ${esc(fmtDate(nowISO()))}</p>
+            <div class="sheet-scores">
+              <div class="sheet-score"><div class="t">نسبة الضغط</div><div class="n">${rate}%</div><div class="t">${rate <= 10 ? 'وعي جيد' : rate <= 30 ? 'يحتاج تدريبًا' : 'خطر مرتفع'}</div></div>
+              <div class="sheet-score"><div class="t">نسبة التبليغ</div><div class="n">${rep}%</div><div class="t">${rep >= 40 ? 'سلوك صحيح' : 'شجّع التبليغ'}</div></div>
+            </div>
+            <table><thead><tr><th>البند</th><th>العدد</th></tr></thead><tbody>
+              <tr><td>مرسَل</td><td>${c.sent}</td></tr><tr><td>ضغط الرابط</td><td>${c.clicked}</td></tr><tr><td>أبلغ</td><td>${c.reported}</td></tr>
+            </tbody></table>
+            <p class="hint mt">القالب: ${esc((TRAIN_TEMPLATES.find((x) => x.id === c.tpl) || {}).name || '—')} · الشركة: ${esc(c.company || '—')}</p>
+            <div class="sig-line"><span>أداة تعليمية للفحص الدفاعي — Egyptian Technologists</span><span>${esc(fmtDateTime(nowISO()))}</span></div>
+          </div>
+          <div class="disclaimer mt"><b>أخلاقيات:</b> الحملة على متدربين بموافقة، بلا جمع كلمات مرور، وصفحة الهبوط تعليمية فقط. النتائج للتعلّم لا للعقاب.</div>`;
+        } }
+    ]
+  }
+};
+
+const WIZ = { id: null, step: 0, ctx: {}, done: {}, busy: false };
+function saveWiz() {
+  try { store.set('wiz', { id: WIZ.id, step: WIZ.step, domain: WIZ.ctx.domain || '', tpl: WIZ.ctx.tpl || '' }); } catch (e) {}
+}
+function openWizard(id, resume) {
+  const def = WIZARDS[id]; if (!def) return;
+  WIZ.id = id; WIZ.step = 0; WIZ.done = {};
+  WIZ.ctx = resume || {};
+  location.hash = 'task';
+  renderWizard();
+}
+function renderWizard() {
+  const def = WIZARDS[WIZ.id];
+  const root = $('#task-root');
+  if (!def || !root) return;
+  const st = def.steps[WIZ.step];
+  root.innerHTML = `<div class="view-head"><h1>${esc(def.title)}</h1><p class="lead">${esc(def.sub)}</p></div>
+    <div class="wiz-bar">${def.steps.map((s, i) => `<span class="wiz-dot ${i < WIZ.step ? 'done' : i === WIZ.step ? 'on' : ''}">${i + 1}</span>${i < def.steps.length - 1 ? '<i></i>' : ''}`).join('')}</div>
+    <div class="card" id="wiz-body">${st.render(WIZ.ctx)}</div>
+    <div class="wiz-actions no-print">
+      <button class="btn ghost" type="button" id="wz-prev" ${WIZ.step === 0 ? 'disabled' : ''}>السابق</button>
+      <button class="btn primary" type="button" id="wz-next">${WIZ.step === def.steps.length - 1 ? 'أنهِ واحفظ' : (st.action ? 'شغّل ثم تابع' : 'التالي')}</button>
+      <button class="btn ghost" type="button" id="wz-exit">خروج</button>
+    </div>`;
+  if (st.after) { try { st.after(WIZ.ctx); } catch (e) { console.error(e); } }
+  $('#wz-next').onclick = wizNext;
+  $('#wz-prev').onclick = () => { if (WIZ.step > 0) { WIZ.step--; saveWiz(); renderWizard(); } };
+  $('#wz-exit').onclick = () => { saveWiz(); location.hash = 'home'; };
+  saveWiz();
+}
+async function wizNext() {
+  if (WIZ.busy) return;
+  const def = WIZARDS[WIZ.id];
+  const st = def.steps[WIZ.step];
+  if (st.validate) { const err = st.validate(WIZ.ctx); if (err) { toast(err); return; } }
+  if (st.action && !WIZ.done[WIZ.step]) {
+    WIZ.busy = true;
+    const body = $('#wiz-body');
+    const prev = body.innerHTML;
+    body.innerHTML = '<p class="loading">جارٍ التنفيذ...</p>';
+    try {
+      await st.action(WIZ.ctx);
+      WIZ.done[WIZ.step] = true;
+      WIZ.busy = false;
+      WIZ.step = Math.min(WIZ.step + 1, def.steps.length - 1);
+      saveWiz(); renderWizard();
+    } catch (e) {
+      WIZ.busy = false;
+      body.innerHTML = prev;
+      toast('تعذّر: ' + e.message);
+    }
+    return;
+  }
+  if (WIZ.step === def.steps.length - 1) { finishWizard(); return; }
+  WIZ.step++; saveWiz(); renderWizard();
+}
+async function finishWizard() {
+  const def = WIZARDS[WIZ.id];
+  const c = WIZ.ctx;
+  const score = c.res && (c.res.score ? (typeof c.res.score === 'number' ? c.res.score : c.res.score.score) : null);
+  const target = c.domain || (c.res && c.res.target) || (c.text ? 'نص رسالة' : '—');
+  await logCase({ type: def.caseType, target, score, extra: { summary: def.title } });
+  store.del('wiz');
+  $('#task-root').innerHTML = `<div class="card">
+    <h2>تم حفظ المهمة في ملف القضية</h2>
+    <p class="hint">${esc(def.title)} · ${esc(String(target))}${score == null ? '' : ' · الدرجة ' + score} · ${esc(fmtDate(nowISO()))}</p>
+    <div class="row gap wrap mt">
+      <a class="btn primary" href="#case">افتح ملف القضية</a>
+      <button class="btn ghost" type="button" onclick="window.print()">اطبع / PDF</button>
+      <a class="btn ghost" href="#home">مهمة أخرى</a>
+    </div>
+  </div>`;
+}
+function renderHome() {
+  const tasks = $('#home-tasks');
+  if (!tasks) return;
+  const cards = [
+    ['site', 'فحص موقع', 'مفاتيح مكشوفة، مسارات متروكة، خرائط مصدر، وإعداد Firebase.'],
+    ['domain', 'فحص دومين', 'التسجيل، DNS، SPF وDKIM وDMARC، الشهادات، والأرشيف.'],
+    ['phish', 'حلّل رسالة تصيّد', '16 قاعدة معلنة ودرجة خطر وتوصية عملية.'],
+    ['spoof', 'فحص قابلية الانتحال', 'هل يمكن انتحال بريد نطاقك، وما الخطوة التالية.'],
+    ['training', 'حملة تدريبية', 'قالب رسالة، صفحة هبوط، وسكربت إرسال لجهازك.']
+  ];
+  tasks.innerHTML = cards.map(([id, t, d]) => `<a class="task" href="#task" data-open="${id}">
+      <span class="task-n">${WIZARDS[id].icon}</span><b>${esc(t)}</b><span>${esc(d)}</span>
+      <span class="task-foot">${WIZARDS[id].steps.length} خطوات · نتيجة في ملف القضية</span></a>`).join('') +
+    `<a class="task" href="#case" style="justify-content:center"><span class="task-n">06</span><b>ملف القضية</b><span>كل النتائج مع البصمة والتصدير.</span><span class="task-foot">سجل محلي</span></a>`;
+  $$('[data-open]', tasks).forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); openWizard(a.dataset.open); }));
+  const w = store.get('wiz', null);
+  const resume = $('#home-resume');
+  if (resume) {
+    resume.innerHTML = w && w.id && WIZARDS[w.id] ? `<div class="card" style="border-color:var(--teal)">
+      <div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <div><b>عندك مهمة لم تُكمل: ${esc(WIZARDS[w.id].title)}</b><p class="hint" style="margin:2px 0 0">توقفت عند الخطوة ${w.step + 1}${w.domain ? ' · ' + esc(w.domain) : ''}</p></div>
+        <div class="row gap wrap"><button class="btn primary sm" type="button" id="wz-resume">استكمل</button><button class="btn ghost sm" type="button" id="wz-discard">ابدأ من جديد</button></div>
+      </div></div>` : '';
+    if (w && WIZARDS[w.id]) {
+      $('#wz-resume').onclick = () => openWizard(w.id, { domain: w.domain, tpl: w.tpl });
+      $('#wz-discard').onclick = () => { store.del('wiz'); renderHome(); };
+    }
+  }
+  const mini = $('#home-case-mini');
+  if (mini) {
+    const l = store.get('cases', []);
+    mini.innerHTML = l.length ? `<p class="hint">${l.length} سجلًا · آخرها ${esc(CASE_LABEL[l[0].type] || l[0].type)} (${esc(fmtDate(l[0].ts))})</p>` : '<p class="hint">لا سجلات بعد.</p>';
+  }
+}
+ON_SHOW.home = renderHome;
+(function initWiz() { try { renderHome(); } catch (e) {} })();
+
+/* ============================================== OWNER-FACING READINESS */
+function readinessScore(d) {
+  let s = 0; const parts = [];
+  const add = (w, ok, label) => { if (ok) s += w; parts.push({ w, ok, label }); };
+  add(22, !!(d.spf && d.spf.found && d.spf.strict), 'SPF صارم');
+  add(24, !!(d.dmarc && d.dmarc.found && d.dmarc.enforcing), 'DMARC منفّذ');
+  add(14, (d.dkim || []).length > 0, 'DKIM');
+  add(10, d.dnssec === true, 'DNSSEC');
+  add(10, !!(d.crt && d.crt.ok && d.crt.count > 0), 'شهادة TLS');
+  add(8, !!(d.wayback && d.wayback.ok && d.wayback.snapshot), 'أرشيف');
+  add(6, (d.dns && d.dns.mx || []).length > 0, 'بريد يعمل');
+  add(6, !(d.takeover || []).length, 'لا استيلاء على نطاقات فرعية');
+  return { score: Math.min(100, s), parts };
+}
+const OWNER_ITEMS = {
+  spf: { pri: 1, title: 'لا يوجد SPF صارم', why: 'أي خادم يستطيع إرسال بريد يظهر أنه من نطاقك، فيصل للعملاء والمتدربين باسمك.', step: 'أضف سجل TXT: v=spf1 include:<مزودك> -all، واحذف أي include لا تستخدمه.', effort: 'منخفض · 10 دقائق' },
+  dmarc: { pri: 1, title: 'DMARC غير موجود أو غير منفّذ', why: 'بدون سياسة رفض، الرسائل المنتحلة باسمك تصل للوارد ولا أحد يوقفها.', step: 'أضف _dmarc: v=DMARC1; p=quarantine; rua=mailto:dmarc@نطاقك. ارفعها إلى p=reject بعد أسبوعين من مراجعة التقارير.', effort: 'منخفض · 15 دقيقة + متابعة أسبوعين' },
+  dkim: { pri: 2, title: 'DKIM غير مفعّل', why: 'غياب التوقيع يجعل مصادقة رسائلك تعتمد على SPF وحده، وأي تحويل يكسرها.', step: 'فعّل DKIM من لوحة مزود البريد، وحدّد الـselector، وتأكد من ظهور p= في السجل.', effort: 'منخفض · 20 دقيقة' },
+  dnssec: { pri: 3, title: 'DNSSEC غير مفعّل', why: 'التلاعب في سجلات DNS لا يُكتشف، وقد يوجّه زوارك إلى خادم آخر.', step: 'فعّل DNSSEC من مسجّل النطاق ثم أضف سجل DS عند مزود الـDNS.', effort: 'متوسط · 30 دقيقة' },
+  cert: { pri: 2, title: 'لا شهادة TLS مسجلة', why: 'بدون شهادة سليمة يظهر تحذير للمتصفح، ويفقد الزائر الثقة فورًا.', step: 'أصدر شهادة من مزودك أو Let’s Encrypt، وفعّل التجديد التلقائي.', effort: 'منخفض · 10 دقائق' },
+  archive: { pri: 4, title: 'لا أرشيف للموقع', why: 'بدون أرشيف لا تعرف كيف كان موقعك سابقًا، ولا تستطيع كشف تغيير غير مصرح به.', step: 'أضف الموقع إلى Wayback (يحفظ تلقائيًا)، واحتفظ بنسخة داخلية دورية.', effort: 'منخفض · 5 دقائق' },
+  takeover: { pri: 1, title: 'نطاق فرعي على خدمة قابلة للاستيلاء', why: 'مهاجم يستطيع حجز الاسم على الخدمة نفسها ويستخدم نطاقك في التصيّد.', step: 'احذف سجلات CNAME غير المستخدمة، أو استعد الخدمة وأعد التحقق من الملكية.', effort: 'متوسط · 30 دقيقة' },
+  newdomain: { pri: 2, title: 'نطاق جديد يحتاج بناء سمعة', why: 'النطاقات الجديدة تبدأ بسمعة منخفضة، ورسائلك قد تذهب للسبام حتى لو الإعداد سليم.', step: 'اضبط SPF وDKIM وDMARC من اليوم الأول، أرسل بحجم صغير ثابت، وراقب تقارير DMARC.', effort: 'متوسط · مستمر أول ٣ أشهر' },
+  olddomain: { pri: 3, title: 'نطاق قديم يحتاج تنظيفًا', why: 'النطاقات القديمة تتراكم فيها نطاقات فرعية منسية وشهادات منتهية وسجلات لا يعرفها أحد.', step: 'اجرد كل سجلات DNS والشهادات، واحذف ما لا تستخدمه، وأعد إصدار الشهادات القريبة من الانتهاء.', effort: 'مرتفع · نصف يوم' },
+  mx: { pri: 3, title: 'لا سجل MX', why: 'لو كنت تستقبل بريدًا فهذا خلل، ولو لا تستقبله فوجوده يمنع إساءة استخدام الاسم.', step: 'اضبط MX لمزودك أو أضف سجل null MX (0 .) إن لم تستخدم البريد.', effort: 'منخفض · 10 دقائق' }
+};
+function ownerAdvice(d) {
+  const items = [];
+  const push = (key) => { if (OWNER_ITEMS[key] && !items.some((x) => x.key === key)) items.push({ key, ...OWNER_ITEMS[key] }); };
+  if (!(d.spf && d.spf.found && d.spf.strict)) push('spf');
+  if (!(d.dmarc && d.dmarc.found && d.dmarc.enforcing)) push('dmarc');
+  if (!(d.dkim || []).length) push('dkim');
+  if ((d.takeover || []).length) push('takeover');
+  if (!(d.crt && d.crt.ok && d.crt.count > 0)) push('cert');
+  if (d.dnssec !== true) push('dnssec');
+  if (!(d.dns && d.dns.mx || []).length) push('mx');
+  if (!(d.wayback && d.wayback.ok && d.wayback.snapshot)) push('archive');
+  const age = d.rdap && d.rdap.ok && d.rdap.created ? daysBetween(d.rdap.created, nowISO()) : null;
+  if (age != null && age < 365) push('newdomain');
+  if (age != null && age > 365 * 5) push('olddomain');
+  items.sort((a, b) => a.pri - b.pri);
+  return items.slice(0, 6);
+}
+function ownerSection(d) {
+  const items = ownerAdvice(d);
+  const age = d.rdap && d.rdap.ok && d.rdap.created ? daysBetween(d.rdap.created, nowISO()) : null;
+  const ageLine = age == null ? 'عمر النطاق غير معروف، فابدأ بالإعدادات الأساسية ثم راقب.'
+    : age < 365 ? `عمر النطاق ${age} يومًا: سمعة جديدة، فالإعداد الصحيح من البداية أهم من أي تحسين لاحق.`
+    : age > 365 * 5 ? `عمر النطاق ${age} يومًا: نطاق قديم، فأكبر خطر هو السجلات والشهادات المنسية.`
+    : `عمر النطاق ${age} يومًا: راجع الإعدادات ثم راقب التغييرات الدورية.`;
+  const rows = items.length ? items.map((it, i) => `<div class="pri"><div class="pri-n">${i + 1}</div><div class="pri-b">
+      <b>${esc(it.title)}</b>
+      <p>${esc(it.why)}</p>
+      <p style="color:var(--teal-d);font-weight:700;margin-top:4px">الخطوة: ${esc(it.step)}</p>
+      <p class="tiny">الجهد: ${esc(it.effort)}</p></div></div>`).join('')
+    : '<p class="sec-empty">الإعدادات الأساسية سليمة. الأولوية الآن: مراقبة التغييرات وتحديث الشهادات.</p>';
+  return secBlock('لو أنت صاحب الموقع', `<p class="sec-note">${esc(ageLine)}</p>${rows}`);
+}
+function readinessCard(d) {
+  const r = readinessScore(d);
+  const cls = r.score >= 75 ? 'ok' : r.score >= 45 ? 'warn' : 'bad';
+  return `<div class="card">
+    <div class="score-head">${ringHTML(r.score, cls, 'جاهزية')}
+      <div class="score-copy"><h2>جاهزية الموقع</h2>
+        <p class="verdict ${cls}">${r.score >= 75 ? 'جاهز' : r.score >= 45 ? 'ناقص' : 'غير جاهز'}</p>
+        <p class="hint">درجة مستقلة عن درجة الخطر: تقيس جاهزيتك أنت كصاحب موقع (بريد، شهادة، DNSSEC، أرشيف).</p>
+        <div class="row gap wrap">${r.parts.map((p) => `<span class="badge ${p.ok ? 'ok' : 'neutral'}">${p.ok ? '' : '−'}${p.w}/${p.w} ${esc(p.label)}</span>`).join(' ')}</div>
+      </div></div></div>`;
+}
+(function hookOwner() {
+  const origDomain = renderDomainSections;
+  renderDomainSections = function (box, d) {
+    origDomain(box, d);
+    box.appendChild(htmlToEl(ownerSection(d)));
+  };
+  const origScan = renderScanResult;
+  renderScanResult = function (res) {
+    origScan(res);
+    if (res.kind === 'domain') {
+      const box = $('#scan-result');
+      const bar = box.querySelector('.row.no-print');
+      const card = htmlToEl(readinessCard(res));
+      if (bar) box.insertBefore(card, bar); else box.appendChild(card);
+    }
+  };
+  const origSite = renderSiteAudit;
+  renderSiteAudit = function (r) {
+    origSite(r);
+    const box = $(SITE_TARGET);
+    const items = r.findings.length ? r.findings.map((f, i) => `<div class="pri"><div class="pri-n">${i + 1}</div><div class="pri-b"><b>${esc(f.title)}</b><p>${esc(f.why)}</p><p style="color:var(--teal-d);font-weight:700;margin-top:4px">الخطوة: ${esc(f.fix)}</p><p class="tiny">الجهد: ${f.pri === 1 ? 'منخفض · ابدأ اليوم' : f.pri === 2 ? 'متوسط · هذا الأسبوع' : 'منخفض · عند الفرصة'}</p></div></div>`).join('') : '<p class="sec-empty">لا بنود تحتاج إصلاحًا في هذا الفحص.</p>';
+    box.appendChild(htmlToEl(secBlock('لو أنت صاحب الموقع', items)));
+  };
+  // spoof section heading is already owner-oriented
+  try { renderHome(); renderRoute(); } catch (e) {}
+})();

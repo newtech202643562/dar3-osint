@@ -26,6 +26,7 @@
     </div>
 
     <nav class="nav" id="nav">
+      <a href="#home" data-view="home">الرئيسية</a>
       <p class="nav-h">الفحص</p>
       <a href="#scan" data-view="scan">فحص شامل</a>
       <a href="#bulk" data-view="bulk">فحص بالجملة</a>
@@ -72,6 +73,35 @@
     </header>
 
     <main id="main" class="main-in" tabindex="-1">
+
+
+      <!-- ============================================================ HOME -->
+      <section class="view" id="view-home" data-view="home" hidden>
+        <div class="view-head">
+          <h1>ماذا تريد أن تفحص الآن؟</h1>
+          <p class="lead">اختر مهمة، وامشِ خطوة بخطوة. كل نتيجة تُحفظ في ملف القضية مع الوقت والبصمة، وتقدر ترجع تكمل من حيث توقفت.</p>
+        </div>
+        <div id="home-resume"></div>
+        <div class="tasks" id="home-tasks"></div>
+        <div class="grid2 mt">
+          <div class="card"><h2>ملف القضية</h2><p class="hint">سجل كل الفحوصات مع بصمة SHA-256 وتصدير PDF.</p><div id="home-case-mini" class="mt-s"></div><a class="btn ghost sm mt" href="#case">افتح ملف القضية</a></div>
+          <div class="card"><h2>اختصارات</h2>
+            <div class="row gap wrap">
+              <a class="btn ghost sm" href="#hygiene">مؤشر النظافة</a>
+              <a class="btn ghost sm" href="#bulk">فحص بالجملة</a>
+              <a class="btn ghost sm" href="#iocs">مؤشرات اختراق</a>
+              <a class="btn ghost sm" href="#watch">المراقبة</a>
+              <a class="btn ghost sm" href="#report">تقرير المتدرب</a>
+              <a class="btn ghost sm" href="#about">كيف تعمل الأداة</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ TASK -->
+      <section class="view" id="view-task" data-view="task" hidden>
+        <div id="task-root"></div>
+      </section>
 
       <!-- ============================================================ SCAN -->
       <section class="view" id="view-scan" data-view="scan" hidden>

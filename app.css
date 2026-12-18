@@ -452,3 +452,31 @@ details.raw pre{margin:8px 0 0; padding:10px; background:var(--card2); border:1p
   .view-head h1{font-size:24px}
   .tabs{padding-inline:14px}
 }
+
+/* ------------------------------------------------------------- home tasks */
+.tasks{display:grid; gap:14px; grid-template-columns:1fr}
+@media (min-width:640px){.tasks{grid-template-columns:1fr 1fr}}
+@media (min-width:1040px){.tasks{grid-template-columns:repeat(3,1fr)}}
+.task{
+  display:flex; flex-direction:column; gap:6px; text-align:right; padding:18px; background:var(--card);
+  border:1px solid var(--line); border-radius:var(--r); color:var(--ink); cursor:pointer; transition:border-color .15s, transform .15s;
+}
+.task:hover{border-color:var(--teal); transform:translateY(-1px); text-decoration:none}
+.task b{font-size:16.5px}
+.task span{font-size:13.5px; color:var(--muted); line-height:1.6}
+.task .task-n{font-family:var(--mono); font-size:11.5px; color:var(--teal-d); letter-spacing:.08em}
+.task .task-foot{margin-top:auto; font-size:12px; color:var(--faint)}
+
+/* ---------------------------------------------------------------- wizard */
+.wiz-bar{display:flex; align-items:center; gap:6px; margin:0 0 16px; flex-wrap:wrap}
+.wiz-bar i{flex:1; height:2px; background:var(--line); min-width:10px}
+.wiz-dot{
+  width:26px; height:26px; border-radius:50%; border:1px solid var(--line2); background:var(--card);
+  display:flex; align-items:center; justify-content:center; font-size:12px; color:var(--muted); font-family:var(--mono); flex:none;
+}
+.wiz-dot.done{background:var(--teal-soft); border-color:var(--teal); color:var(--teal-d)}
+.wiz-dot.on{background:var(--navy); border-color:var(--navy); color:#fff}
+[data-theme="dark"] .wiz-dot.on{background:var(--teal); border-color:var(--teal); color:#07211f}
+.wiz-step{font-size:12.5px; color:var(--faint); margin:0 0 4px}
+.wiz-actions{display:flex; gap:8px; flex-wrap:wrap; margin-top:18px}
+@media (max-width:560px){.wiz-actions .btn{flex:1 1 auto}}
